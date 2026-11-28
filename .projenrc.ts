@@ -14,6 +14,7 @@ const project = new ProjenCdkConstructLibrary({
   ],
   repositoryUrl: 'https://github.com/gammarers-aws-cdk-constructs/cloudfront-web-acl-composer.git',
   releaseToNpm: true,
+  npmTrustedPublishing: true,
   devDeps: [
     // my-projen-projects
     '@gammarers/projen-projects@^0.8.0',
