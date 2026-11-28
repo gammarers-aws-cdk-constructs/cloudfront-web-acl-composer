@@ -65,7 +65,13 @@
     "constructs": "^10.5.1"
   },
   "keywords": [
-    "cdk"
+    "aws",
+    "aws-cdk",
+    "cdk",
+    "cloudfront",
+    "waf",
+    "wafv2",
+    "webacl"
   ],
   "engines": {
     "node": ">= 20.0.0"
