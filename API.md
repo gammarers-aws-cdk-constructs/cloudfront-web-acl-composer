@@ -10,6 +10,7 @@ CloudFront WebACL (scope `CLOUDFRONT`) with country, managed-rule, and rate-limi
 
 Create it in a stack in us-east-1. The default action is allow.
 Each built-in rule and the WebACL publish CloudWatch metrics and sampled requests.
+When `logging` is set, request logs go to CloudWatch Logs with the query string and credential headers removed.
 
 #### Initializers <a name="Initializers" id="cloudfront-web-acl-composer.CloudFrontWebAclComposer.Initializer"></a>
 
@@ -23,7 +24,7 @@ new CloudFrontWebAclComposer(scope: Construct, id: string, props: CloudFrontWebA
 | --- | --- | --- |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.Initializer.parameter.scope">scope</a></code> | <code>constructs.Construct</code> | Parent construct. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.Initializer.parameter.id">id</a></code> | <code>string</code> | Construct id. |
-| <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.Initializer.parameter.props">props</a></code> | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps">CloudFrontWebAclComposerProps</a></code> | WebACL metric name and optional built-in rules. |
+| <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.Initializer.parameter.props">props</a></code> | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps">CloudFrontWebAclComposerProps</a></code> | WebACL metric name, optional built-in rules, and optional logging. |
 
 ---
 
@@ -51,7 +52,7 @@ Rule names and metric names do not change when this id changes.
 
 - *Type:* <a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps">CloudFrontWebAclComposerProps</a>
 
-WebACL metric name and optional built-in rules.
+WebACL metric name, optional built-in rules, and optional logging.
 
 ---
 
@@ -140,6 +141,7 @@ Any object.
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.property.node">node</a></code> | <code>constructs.Node</code> | The tree node. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.property.webAclArn">webAclArn</a></code> | <code>string</code> | ARN of the WebACL. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.property.webAclId">webAclId</a></code> | <code>string</code> | ID of the WebACL. |
+| <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposer.property.logGroup">logGroup</a></code> | <code>aws-cdk-lib.aws_logs.ILogGroup</code> | Log group that receives WebACL logs. |
 
 ---
 
@@ -178,6 +180,20 @@ public readonly webAclId: string;
 - *Type:* string
 
 ID of the WebACL.
+
+---
+
+##### `logGroup`<sup>Optional</sup> <a name="logGroup" id="cloudfront-web-acl-composer.CloudFrontWebAclComposer.property.logGroup"></a>
+
+```typescript
+public readonly logGroup: ILogGroup;
+```
+
+- *Type:* aws-cdk-lib.aws_logs.ILogGroup
+
+Log group that receives WebACL logs.
+
+Present only when `logging` is set.
 
 ---
 
@@ -284,6 +300,7 @@ const cloudFrontWebAclComposerProps: CloudFrontWebAclComposerProps = { ... }
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.allowedCountryCodes">allowedCountryCodes</a></code> | <code>string[]</code> | Country codes that are allowed through. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.builtinRulePriority">builtinRulePriority</a></code> | <code><a href="#cloudfront-web-acl-composer.BuiltinRulePriorityOption">BuiltinRulePriorityOption</a></code> | Overrides for built-in rule priorities. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.description">description</a></code> | <code>string</code> | WebACL description. |
+| <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.logging">logging</a></code> | <code><a href="#cloudfront-web-acl-composer.WebAclLoggingOption">WebAclLoggingOption</a></code> | CloudWatch Logs for this WebACL. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.managedRuleGroups">managedRuleGroups</a></code> | <code><a href="#cloudfront-web-acl-composer.ManagedRuleGroupOption">ManagedRuleGroupOption</a>[]</code> | Managed rule groups, in the order they should be evaluated. |
 | <code><a href="#cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.rateLimitPer5Min">rateLimitPer5Min</a></code> | <code>number</code> | Maximum requests from one IP in a 5 minute window. |
 
@@ -353,6 +370,20 @@ public readonly description: string;
 - *Type:* string
 
 WebACL description.
+
+---
+
+##### `logging`<sup>Optional</sup> <a name="logging" id="cloudfront-web-acl-composer.CloudFrontWebAclComposerProps.property.logging"></a>
+
+```typescript
+public readonly logging: WebAclLoggingOption;
+```
+
+- *Type:* <a href="#cloudfront-web-acl-composer.WebAclLoggingOption">WebAclLoggingOption</a>
+
+CloudWatch Logs for this WebACL.
+
+Omit this to skip the log group, its resource policy, and the logging configuration.
 
 ---
 
@@ -453,6 +484,102 @@ public readonly vendorName: string;
 - *Default:* AWS
 
 Rule group vendor.
+
+---
+
+### WebAclLoggingOption <a name="WebAclLoggingOption" id="cloudfront-web-acl-composer.WebAclLoggingOption"></a>
+
+CloudWatch Logs destination for WebACL logs.
+
+The fields stay specific to CloudWatch Logs so a later destination can be added beside them.
+
+#### Initializer <a name="Initializer" id="cloudfront-web-acl-composer.WebAclLoggingOption.Initializer"></a>
+
+```typescript
+import { WebAclLoggingOption } from 'cloudfront-web-acl-composer'
+
+const webAclLoggingOption: WebAclLoggingOption = { ... }
+```
+
+#### Properties <a name="Properties" id="Properties"></a>
+
+| **Name** | **Type** | **Description** |
+| --- | --- | --- |
+| <code><a href="#cloudfront-web-acl-composer.WebAclLoggingOption.property.logGroupName">logGroupName</a></code> | <code>string</code> | Log group name. |
+| <code><a href="#cloudfront-web-acl-composer.WebAclLoggingOption.property.redactedHeaders">redactedHeaders</a></code> | <code>string[]</code> | Header names to remove from the logs. |
+| <code><a href="#cloudfront-web-acl-composer.WebAclLoggingOption.property.redactQueryString">redactQueryString</a></code> | <code>boolean</code> | Remove the query string from the logs. |
+| <code><a href="#cloudfront-web-acl-composer.WebAclLoggingOption.property.removalPolicy">removalPolicy</a></code> | <code>aws-cdk-lib.RemovalPolicy</code> | What happens to the log group when the stack is deleted or the group is replaced. |
+| <code><a href="#cloudfront-web-acl-composer.WebAclLoggingOption.property.retention">retention</a></code> | <code>aws-cdk-lib.aws_logs.RetentionDays</code> | How long log events are kept. |
+
+---
+
+##### `logGroupName`<sup>Optional</sup> <a name="logGroupName" id="cloudfront-web-acl-composer.WebAclLoggingOption.property.logGroupName"></a>
+
+```typescript
+public readonly logGroupName: string;
+```
+
+- *Type:* string
+- *Default:* a name chosen by CDK
+
+Log group name.
+
+It must start with `aws-waf-logs-`.
+
+---
+
+##### `redactedHeaders`<sup>Optional</sup> <a name="redactedHeaders" id="cloudfront-web-acl-composer.WebAclLoggingOption.property.redactedHeaders"></a>
+
+```typescript
+public readonly redactedHeaders: string[];
+```
+
+- *Type:* string[]
+- *Default:* authorization, x-id-token, x-api-key, and x-amz-security-token
+
+Header names to remove from the logs.
+
+Pass them in lowercase.
+Replaces the default header list.
+
+---
+
+##### `redactQueryString`<sup>Optional</sup> <a name="redactQueryString" id="cloudfront-web-acl-composer.WebAclLoggingOption.property.redactQueryString"></a>
+
+```typescript
+public readonly redactQueryString: boolean;
+```
+
+- *Type:* boolean
+- *Default:* true
+
+Remove the query string from the logs.
+
+---
+
+##### `removalPolicy`<sup>Optional</sup> <a name="removalPolicy" id="cloudfront-web-acl-composer.WebAclLoggingOption.property.removalPolicy"></a>
+
+```typescript
+public readonly removalPolicy: RemovalPolicy;
+```
+
+- *Type:* aws-cdk-lib.RemovalPolicy
+- *Default:* RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE
+
+What happens to the log group when the stack is deleted or the group is replaced.
+
+---
+
+##### `retention`<sup>Optional</sup> <a name="retention" id="cloudfront-web-acl-composer.WebAclLoggingOption.property.retention"></a>
+
+```typescript
+public readonly retention: RetentionDays;
+```
+
+- *Type:* aws-cdk-lib.aws_logs.RetentionDays
+- *Default:* the log group default
+
+How long log events are kept.
 
 ---
 
