@@ -13,6 +13,7 @@ const project = new ProjenCdkConstructLibrary({
     'webacl',
   ],
   repositoryUrl: 'https://github.com/gammarers-aws-cdk-constructs/cloudfront-web-acl-composer.git',
+  releaseToNpm: true,
   devDeps: [
     // my-projen-projects
     '@gammarers/projen-projects@^0.8.0',
