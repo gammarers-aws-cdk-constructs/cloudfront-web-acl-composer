@@ -1,1 +1,1 @@
-export * from './cloud-front-web-acl-composer';
+export * from './cloudfront-web-acl-composer';
