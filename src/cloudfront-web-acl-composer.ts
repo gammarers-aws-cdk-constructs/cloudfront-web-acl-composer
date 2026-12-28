@@ -1,4 +1,4 @@
-import { RemovalPolicy, Stack, Token } from 'aws-cdk-lib';
+import { Names, RemovalPolicy, Stack, Token } from 'aws-cdk-lib';
 import { PolicyStatement, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, type ILogGroup, type RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { CfnLoggingConfiguration, CfnWebACL } from 'aws-cdk-lib/aws-wafv2';
@@ -130,7 +130,7 @@ export interface ManagedRuleGroupOption {
 export interface WebAclLoggingOption {
   /**
    * Log group name. It must start with `aws-waf-logs-`.
-   * @default a name chosen by CDK
+   * @default a generated name that starts with aws-waf-logs-
    */
   readonly logGroupName?: string;
   /**
@@ -429,6 +429,17 @@ const ensureLogGroupName = (logGroupName: string | undefined): void => {
 };
 
 /**
+ * WAF delivers only to a group whose name starts with `aws-waf-logs-`.
+ * CloudFormation auto-naming does not add that prefix, so an omitted name is generated from the composer path.
+ */
+const resolvedLogGroupName = (scope: Construct, logGroupName: string | undefined): string => {
+  if (logGroupName !== undefined) {
+    return logGroupName;
+  }
+  return `${WAF_LOG_GROUP_NAME_PREFIX}${Names.uniqueId(scope).toLowerCase()}`;
+};
+
+/**
  * Query string and credential headers are removed unless the caller replaces them.
  * `redactedHeaders` replaces the default header list.
  */
@@ -485,7 +496,7 @@ const addLogging = (
   ensureLogGroupName(logging.logGroupName);
 
   const logGroup = new LogGroup(scope, 'LogGroup', {
-    logGroupName: logging.logGroupName,
+    logGroupName: resolvedLogGroupName(scope, logging.logGroupName),
     retention: logging.retention,
     removalPolicy: logging.removalPolicy ?? RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
   });

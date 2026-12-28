@@ -520,7 +520,7 @@ public readonly logGroupName: string;
 ```
 
 - *Type:* string
-- *Default:* a name chosen by CDK
+- *Default:* a generated name that starts with aws-waf-logs-
 
 Log group name.
 

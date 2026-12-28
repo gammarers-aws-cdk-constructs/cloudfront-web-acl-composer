@@ -175,7 +175,7 @@ app.synth();
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `logGroupName` | `string` | No | Log group name. It must start with `aws-waf-logs-`. When omitted, CDK chooses the name. |
+| `logGroupName` | `string` | No | Log group name. It must start with `aws-waf-logs-`. When omitted, a name that starts with `aws-waf-logs-` is generated. |
 | `retention` | `RetentionDays` | No | How long log events are kept. When omitted, the log group default is used. |
 | `removalPolicy` | `RemovalPolicy` | No | Removal policy for the log group. Default `RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE`. |
 | `redactedHeaders` | `string[]` | No | Header names to remove from the logs, in lowercase. Replaces the default list: `authorization`, `x-id-token`, `x-api-key`, and `x-amz-security-token`. |
@@ -195,7 +195,7 @@ See [API.md](API.md).
 
 - Place the construct in a stack whose region is us-east-1. CloudFront WebACLs are created only in that region. Construction throws when the resolved region is somewhere else.
 - A managed rule group can match a file name or a file extension in the URI and block a legitimate upload. Limit `excludedUriPrefixes` to the paths you choose, so the rest of the site stays covered by the rule group.
-- A log group name that you set must start with `aws-waf-logs-`. WAF does not deliver to a CloudWatch log group with another name.
+- A log group name that you set must start with `aws-waf-logs-`. When `logGroupName` is omitted, a name that starts with `aws-waf-logs-` is generated. WAF does not deliver to a CloudWatch log group with another name.
 
 ## Troubleshooting
 
