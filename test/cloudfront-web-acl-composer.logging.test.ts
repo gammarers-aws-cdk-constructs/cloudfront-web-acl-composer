@@ -40,7 +40,6 @@ describe('log delivery', () => {
       UpdateReplacePolicy: 'Retain',
       Properties: Match.objectLike({
         LogGroupName: 'aws-waf-logs-site',
-        RetentionInDays: 731,
       }),
     });
 
@@ -137,5 +136,21 @@ describe('log group name', () => {
       metricName: 'Site',
       logging: { logGroupName: 'site-logs' },
     })).toThrow('logGroupName must start with aws-waf-logs-');
+  });
+});
+
+describe('representative templates', () => {
+  test.each<{ readonly label: string; readonly props: CloudFrontWebAclComposerProps }>([
+    {
+      label: 'logging',
+      props: {
+        metricName: 'Site',
+        logging: {
+          logGroupName: 'aws-waf-logs-site',
+        },
+      },
+    },
+  ])('$label', ({ props }) => {
+    expect(synthesize(props).template.toJSON()).toMatchSnapshot();
   });
 });
