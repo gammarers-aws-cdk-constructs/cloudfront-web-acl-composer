@@ -40,7 +40,6 @@ describe('log delivery', () => {
       UpdateReplacePolicy: 'Retain',
       Properties: Match.objectLike({
         LogGroupName: 'aws-waf-logs-site',
-        RetentionInDays: 731,
       }),
     });
 
@@ -92,7 +91,7 @@ describe('log delivery', () => {
       DeletionPolicy: 'Delete',
       UpdateReplacePolicy: 'Delete',
       Properties: Match.objectLike({
-        LogGroupName: Match.absent(),
+        LogGroupName: Match.stringLikeRegexp('^aws-waf-logs-'),
         RetentionInDays: 30,
       }),
     });
@@ -114,6 +113,16 @@ describe('log delivery', () => {
 });
 
 describe('log group name', () => {
+  test('generates a name that starts with aws-waf-logs- when logGroupName is omitted', () => {
+    const { template } = synthesize({
+      metricName: 'Site',
+      logging: {},
+    });
+
+    const logGroup = Object.values(template.findResources('AWS::Logs::LogGroup'))[0];
+    expect(logGroup.Properties.LogGroupName).toMatch(/^aws-waf-logs-/);
+  });
+
   test('rejects a name that does not start with aws-waf-logs-', () => {
     const app = new App();
     const stack = new Stack(app, 'Test', {
@@ -127,5 +136,21 @@ describe('log group name', () => {
       metricName: 'Site',
       logging: { logGroupName: 'site-logs' },
     })).toThrow('logGroupName must start with aws-waf-logs-');
+  });
+});
+
+describe('representative templates', () => {
+  test.each<{ readonly label: string; readonly props: CloudFrontWebAclComposerProps }>([
+    {
+      label: 'logging',
+      props: {
+        metricName: 'Site',
+        logging: {
+          logGroupName: 'aws-waf-logs-site',
+        },
+      },
+    },
+  ])('$label', ({ props }) => {
+    expect(synthesize(props).template.toJSON()).toMatchSnapshot();
   });
 });

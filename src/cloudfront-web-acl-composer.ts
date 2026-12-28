@@ -1,4 +1,4 @@
-import { RemovalPolicy, Stack, Token } from 'aws-cdk-lib';
+import { Names, RemovalPolicy, Stack, Token } from 'aws-cdk-lib';
 import { PolicyStatement, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, type ILogGroup, type RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { CfnLoggingConfiguration, CfnWebACL } from 'aws-cdk-lib/aws-wafv2';
@@ -19,11 +19,11 @@ const DEFAULT_MANAGED_RULE_VENDOR_NAME = 'AWS';
 /** Rate-based aggregation over the request's source IP. */
 const RATE_AGGREGATE_KEY_TYPE = 'IP';
 
-/** Stable rule names. They do not follow the construct logical id. */
-const RULE_NAME = Object.freeze({
-  BLOCK_OUTSIDE_ALLOWED_COUNTRIES: 'BlockOutsideAllowedCountries',
-  RATE_LIMIT: 'RateLimit',
-} as const);
+/** Stable country-rule name. It does not follow the construct logical id. */
+const BLOCK_OUTSIDE_ALLOWED_COUNTRIES_RULE_NAME = 'BlockOutsideAllowedCountries';
+
+/** Stable rate-limit rule name. It does not follow the construct logical id. */
+const RATE_LIMIT_RULE_NAME = 'RateLimit';
 
 /**
  * Default priorities for the file-transfer layout: country 5, managed groups 10 and 20, rate limit 40.
@@ -35,11 +35,11 @@ const DEFAULT_RULE_PRIORITY = Object.freeze({
   RATE_LIMIT: 40,
 } as const);
 
-/** Byte match applied to the URI path before comparing an excluded prefix. */
-const URI_PREFIX_MATCH = Object.freeze({
-  POSITIONAL_CONSTRAINT: 'STARTS_WITH',
-  TEXT_TRANSFORMATION: 'LOWERCASE',
-} as const);
+/** Positional constraint for an excluded URI prefix. */
+const URI_PREFIX_POSITIONAL_CONSTRAINT = 'STARTS_WITH';
+
+/** Text transformation applied to the URI path before comparing an excluded prefix. */
+const URI_PREFIX_TEXT_TRANSFORMATION = 'LOWERCASE';
 
 const BUILTIN_PRIORITY_ERROR = 'builtinRulePriority assigns the same priority to more than one built-in rule';
 const ADDITIONAL_PRIORITY_REQUIRED_ERROR = 'additionalRules priority is required';
@@ -59,11 +59,11 @@ const LOG_DELIVERY_ACTION = Object.freeze([
   'logs:PutLogEvents',
 ] as const);
 
-/** Condition keys on the log-delivery resource policy. */
-const LOG_DELIVERY_CONDITION = Object.freeze({
-  SOURCE_ACCOUNT: 'aws:SourceAccount',
-  SOURCE_ARN: 'aws:SourceArn',
-} as const);
+/** Source-account condition key on the log-delivery resource policy. */
+const LOG_DELIVERY_SOURCE_ACCOUNT = 'aws:SourceAccount';
+
+/** Source-ARN condition key on the log-delivery resource policy. */
+const LOG_DELIVERY_SOURCE_ARN = 'aws:SourceArn';
 
 /**
  * Fields removed from WAF logs unless the caller replaces the list.
@@ -98,7 +98,8 @@ export interface BuiltinRulePriorityOption {
   readonly managedInterval?: number;
   /**
    * Priority of the rate limit rule.
-   * @default 40
+   * When omitted, 40 is used if that priority is free. Otherwise the last managed group plus `managedInterval` is used.
+   * @default 40 when unused, otherwise the next priority after the last managed rule group
    */
   readonly rateLimit?: number;
 }
@@ -130,7 +131,7 @@ export interface ManagedRuleGroupOption {
 export interface WebAclLoggingOption {
   /**
    * Log group name. It must start with `aws-waf-logs-`.
-   * @default a name chosen by CDK
+   * @default a generated name that starts with aws-waf-logs-
    */
   readonly logGroupName?: string;
   /**
@@ -191,7 +192,7 @@ interface ResolvedRulePriority {
   readonly country: number;
   readonly managedStart: number;
   readonly managedInterval: number;
-  readonly rateLimit: number;
+  readonly rateLimit: number | undefined;
 }
 
 /**
@@ -222,13 +223,32 @@ const ensureRateLimit = (rateLimitPer5Min: number | undefined): void => {
   throw new Error(RATE_LIMIT_ERROR);
 };
 
+/** Fill omitted built-in priorities from the defaults. Rate limit stays unset so it can follow the last managed group. */
 const rulePriority = (option: BuiltinRulePriorityOption | undefined): ResolvedRulePriority => {
   return {
     country: option?.country ?? DEFAULT_RULE_PRIORITY.COUNTRY,
     managedStart: option?.managedStart ?? DEFAULT_RULE_PRIORITY.MANAGED_START,
     managedInterval: option?.managedInterval ?? DEFAULT_RULE_PRIORITY.MANAGED_INTERVAL,
-    rateLimit: option?.rateLimit ?? DEFAULT_RULE_PRIORITY.RATE_LIMIT,
+    rateLimit: option?.rateLimit,
   };
+};
+
+/**
+ * Keep 40 when that priority is free. When a country rule or managed group already uses 40, place the rate limit after the last managed group.
+ */
+const defaultRateLimitPriority = (
+  used: Set<number>,
+  managedPriorities: readonly number[],
+  managedInterval: number,
+  countryPriority: number,
+): number => {
+  if (!used.has(DEFAULT_RULE_PRIORITY.RATE_LIMIT)) {
+    return DEFAULT_RULE_PRIORITY.RATE_LIMIT;
+  }
+  if (managedPriorities.length === 0) {
+    return countryPriority + managedInterval;
+  }
+  return managedPriorities[managedPriorities.length - 1] + managedInterval;
 };
 
 /** Record a built-in priority, rejecting a value already taken by another built-in rule. */
@@ -253,6 +273,7 @@ const takeAdditionalPriority = (used: Set<number>, rule: CfnWebACL.RuleProperty)
   used.add(rule.priority);
 };
 
+/** Publish CloudWatch metrics and sampled requests for a rule or the WebACL. */
 const visibilityConfig = (metricName: string): CfnWebACL.VisibilityConfigProperty => {
   return {
     cloudWatchMetricsEnabled: true,
@@ -277,6 +298,7 @@ const countryBlockStatement = (countryCodes: readonly string[]): CfnWebACL.State
   };
 };
 
+/** Build the country block rule, or skip it when the allow list is omitted or empty. */
 const countryBlockRule = (
   countryCodes: readonly string[] | undefined,
   priority: number,
@@ -288,11 +310,11 @@ const countryBlockRule = (
     return undefined;
   }
   return {
-    name: RULE_NAME.BLOCK_OUTSIDE_ALLOWED_COUNTRIES,
+    name: BLOCK_OUTSIDE_ALLOWED_COUNTRIES_RULE_NAME,
     priority,
     action: { block: {} },
     statement: countryBlockStatement(countryCodes),
-    visibilityConfig: visibilityConfig(RULE_NAME.BLOCK_OUTSIDE_ALLOWED_COUNTRIES),
+    visibilityConfig: visibilityConfig(BLOCK_OUTSIDE_ALLOWED_COUNTRIES_RULE_NAME),
   };
 };
 
@@ -304,11 +326,11 @@ const uriPrefixMatch = (prefix: string): CfnWebACL.StatementProperty => {
     byteMatchStatement: {
       searchString: prefix,
       fieldToMatch: { uriPath: {} },
-      positionalConstraint: URI_PREFIX_MATCH.POSITIONAL_CONSTRAINT,
+      positionalConstraint: URI_PREFIX_POSITIONAL_CONSTRAINT,
       textTransformations: [
         {
           priority: 0,
-          type: URI_PREFIX_MATCH.TEXT_TRANSFORMATION,
+          type: URI_PREFIX_TEXT_TRANSFORMATION,
         },
       ],
     },
@@ -348,6 +370,7 @@ const scopeDownStatement = (
   };
 };
 
+/** Insert one managed rule group at the given priority, with overrideAction none so the group actions apply. */
 const managedRuleGroup = (
   option: ManagedRuleGroupOption,
   priority: number,
@@ -368,9 +391,10 @@ const managedRuleGroup = (
   };
 };
 
+/** Block an IP that exceeds the request limit in the WAF five-minute window. */
 const rateLimitRule = (limit: number, priority: number): CfnWebACL.RuleProperty => {
   return {
-    name: RULE_NAME.RATE_LIMIT,
+    name: RATE_LIMIT_RULE_NAME,
     priority,
     action: { block: {} },
     statement: {
@@ -379,7 +403,7 @@ const rateLimitRule = (limit: number, priority: number): CfnWebACL.RuleProperty 
         aggregateKeyType: RATE_AGGREGATE_KEY_TYPE,
       },
     },
-    visibilityConfig: visibilityConfig(RULE_NAME.RATE_LIMIT),
+    visibilityConfig: visibilityConfig(RATE_LIMIT_RULE_NAME),
   };
 };
 
@@ -391,6 +415,7 @@ const buildRules = (props: CloudFrontWebAclComposerProps): CfnWebACL.RulePropert
   const priority = rulePriority(props.builtinRulePriority);
   const used = new Set<number>();
   const rules: CfnWebACL.RuleProperty[] = [];
+  const managedPriorities: number[] = [];
 
   const countryRule = countryBlockRule(props.allowedCountryCodes, priority.country);
   if (countryRule !== undefined) {
@@ -401,12 +426,19 @@ const buildRules = (props: CloudFrontWebAclComposerProps): CfnWebACL.RulePropert
   for (const [index, option] of (props.managedRuleGroups ?? []).entries()) {
     const managedPriority = priority.managedStart + (index * priority.managedInterval);
     takePriority(used, managedPriority);
+    managedPriorities.push(managedPriority);
     rules.push(managedRuleGroup(option, managedPriority));
   }
 
   if (props.rateLimitPer5Min !== undefined) {
-    takePriority(used, priority.rateLimit);
-    rules.push(rateLimitRule(props.rateLimitPer5Min, priority.rateLimit));
+    const rateLimitPriority = priority.rateLimit ?? defaultRateLimitPriority(
+      used,
+      managedPriorities,
+      priority.managedInterval,
+      countryRule?.priority ?? priority.country,
+    );
+    takePriority(used, rateLimitPriority);
+    rules.push(rateLimitRule(props.rateLimitPer5Min, rateLimitPriority));
   }
 
   for (const rule of props.additionalRules ?? []) {
@@ -426,6 +458,17 @@ const ensureLogGroupName = (logGroupName: string | undefined): void => {
     return;
   }
   throw new Error(LOG_GROUP_NAME_ERROR);
+};
+
+/**
+ * WAF delivers only to a group whose name starts with `aws-waf-logs-`.
+ * CloudFormation auto-naming does not add that prefix, so an omitted name is generated from the composer path.
+ */
+const resolvedLogGroupName = (scope: Construct, logGroupName: string | undefined): string => {
+  if (logGroupName !== undefined) {
+    return logGroupName;
+  }
+  return `${WAF_LOG_GROUP_NAME_PREFIX}${Names.uniqueId(scope).toLowerCase()}`;
 };
 
 /**
@@ -460,10 +503,10 @@ const deliveryStatement = (scope: Construct, logGroupArn: string): PolicyStateme
     resources: [logGroupArn],
     conditions: {
       StringEquals: {
-        [LOG_DELIVERY_CONDITION.SOURCE_ACCOUNT]: stack.account,
+        [LOG_DELIVERY_SOURCE_ACCOUNT]: stack.account,
       },
       ArnLike: {
-        [LOG_DELIVERY_CONDITION.SOURCE_ARN]: stack.formatArn({
+        [LOG_DELIVERY_SOURCE_ARN]: stack.formatArn({
           service: 'logs',
           resource: '*',
         }),
@@ -485,7 +528,7 @@ const addLogging = (
   ensureLogGroupName(logging.logGroupName);
 
   const logGroup = new LogGroup(scope, 'LogGroup', {
-    logGroupName: logging.logGroupName,
+    logGroupName: resolvedLogGroupName(scope, logging.logGroupName),
     retention: logging.retention,
     removalPolicy: logging.removalPolicy ?? RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
   });

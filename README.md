@@ -28,7 +28,7 @@ The WebACL scope is `CLOUDFRONT` and the default action is allow. Create the con
 3. When `rateLimitPer5Min` is set, an IP that sends more than that many requests is blocked. The window is five minutes and is not configurable via props today.
 4. `additionalRules` keep the priorities you set.
 
-Default priorities are 5 for the country rule, 10 for the first managed group, then steps of 10, and 40 for the rate limit. `builtinRulePriority` changes those values. Construction throws when two rules use the same priority.
+Default priorities are 5 for the country rule, 10 for the first managed group, then steps of 10. The rate limit uses 40 when that priority is free, and otherwise the next step after the last managed group. `builtinRulePriority` changes those values. Construction throws when two rules use the same priority.
 
 Each built-in rule and the WebACL publish CloudWatch metrics and sampled requests. Rule names and metric names stay the same when the construct id changes.
 
@@ -169,13 +169,13 @@ app.synth();
 | `country` | `number` | No | Priority of the country rule. Default `5`. |
 | `managedStart` | `number` | No | Priority of the first managed rule group. Default `10`. |
 | `managedInterval` | `number` | No | Priority step between managed rule groups. Default `10`. |
-| `rateLimit` | `number` | No | Priority of the rate limit rule. Default `40`. |
+| `rateLimit` | `number` | No | Priority of the rate limit rule. Default `40` when that priority is free; otherwise the next step after the last managed group. |
 
 ### WebAclLoggingOption
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
-| `logGroupName` | `string` | No | Log group name. It must start with `aws-waf-logs-`. When omitted, CDK chooses the name. |
+| `logGroupName` | `string` | No | Log group name. It must start with `aws-waf-logs-`. When omitted, a name that starts with `aws-waf-logs-` is generated. |
 | `retention` | `RetentionDays` | No | How long log events are kept. When omitted, the log group default is used. |
 | `removalPolicy` | `RemovalPolicy` | No | Removal policy for the log group. Default `RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE`. |
 | `redactedHeaders` | `string[]` | No | Header names to remove from the logs, in lowercase. Replaces the default list: `authorization`, `x-id-token`, `x-api-key`, and `x-amz-security-token`. |
@@ -195,7 +195,7 @@ See [API.md](API.md).
 
 - Place the construct in a stack whose region is us-east-1. CloudFront WebACLs are created only in that region. Construction throws when the resolved region is somewhere else.
 - A managed rule group can match a file name or a file extension in the URI and block a legitimate upload. Limit `excludedUriPrefixes` to the paths you choose, so the rest of the site stays covered by the rule group.
-- A log group name that you set must start with `aws-waf-logs-`. WAF does not deliver to a CloudWatch log group with another name.
+- A log group name that you set must start with `aws-waf-logs-`. When `logGroupName` is omitted, a name that starts with `aws-waf-logs-` is generated. WAF does not deliver to a CloudWatch log group with another name.
 
 ## Troubleshooting
 

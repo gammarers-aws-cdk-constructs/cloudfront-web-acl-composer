@@ -308,6 +308,74 @@ describe('built-in rules', () => {
     ]);
   });
 
+  test('places the default rate limit after four managed rule groups', () => {
+    const template = synthesize({
+      metricName: 'Site',
+      managedRuleGroups: [
+        { name: 'AWSManagedRulesCommonRuleSet' },
+        { name: 'AWSManagedRulesKnownBadInputsRuleSet' },
+        { name: 'AWSManagedRulesAmazonIpReputationList' },
+        { name: 'AWSManagedRulesAnonymousIpList' },
+      ],
+      rateLimitPer5Min: 10,
+    });
+
+    expect(rulesOf(template).map((rule) => ({ name: rule.Name, priority: rule.Priority }))).toEqual([
+      { name: 'AWSManagedRulesCommonRuleSet', priority: 10 },
+      { name: 'AWSManagedRulesKnownBadInputsRuleSet', priority: 20 },
+      { name: 'AWSManagedRulesAmazonIpReputationList', priority: 30 },
+      { name: 'AWSManagedRulesAnonymousIpList', priority: 40 },
+      { name: 'RateLimit', priority: 50 },
+    ]);
+  });
+
+  test('places the default rate limit after three managed rule groups that occupy 40', () => {
+    const template = synthesize({
+      metricName: 'Site',
+      managedRuleGroups: [
+        { name: 'AWSManagedRulesCommonRuleSet' },
+        { name: 'AWSManagedRulesKnownBadInputsRuleSet' },
+        { name: 'AWSManagedRulesAmazonIpReputationList' },
+      ],
+      rateLimitPer5Min: 10,
+      builtinRulePriority: {
+        managedStart: 20,
+      },
+    });
+
+    expect(rulesOf(template).map((rule) => rule.Priority)).toEqual([20, 30, 40, 50]);
+  });
+
+  test('keeps the default rate limit at 40 when three managed rule groups leave it free', () => {
+    const template = synthesize({
+      metricName: 'Site',
+      managedRuleGroups: [
+        { name: 'AWSManagedRulesCommonRuleSet' },
+        { name: 'AWSManagedRulesKnownBadInputsRuleSet' },
+        { name: 'AWSManagedRulesAmazonIpReputationList' },
+      ],
+      rateLimitPer5Min: 10,
+    });
+
+    expect(rulesOf(template).map((rule) => rule.Priority)).toEqual([10, 20, 30, 40]);
+  });
+
+  test('places the default rate limit after a country rule that occupies 40', () => {
+    const template = synthesize({
+      metricName: 'Site',
+      allowedCountryCodes: ['JP'],
+      rateLimitPer5Min: 10,
+      builtinRulePriority: {
+        country: 40,
+      },
+    });
+
+    expect(rulesOf(template).map((rule) => ({ name: rule.Name, priority: rule.Priority }))).toEqual([
+      { name: 'BlockOutsideAllowedCountries', priority: 40 },
+      { name: 'RateLimit', priority: 50 },
+    ]);
+  });
+
   test('creates a web acl with no built-in rules', () => {
     const template = synthesize({ metricName: 'Site' });
 
