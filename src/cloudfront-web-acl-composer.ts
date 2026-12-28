@@ -223,6 +223,7 @@ const ensureRateLimit = (rateLimitPer5Min: number | undefined): void => {
   throw new Error(RATE_LIMIT_ERROR);
 };
 
+/** Fill omitted built-in priorities from the defaults. Rate limit stays unset so it can follow the last managed group. */
 const rulePriority = (option: BuiltinRulePriorityOption | undefined): ResolvedRulePriority => {
   return {
     country: option?.country ?? DEFAULT_RULE_PRIORITY.COUNTRY,
@@ -272,6 +273,7 @@ const takeAdditionalPriority = (used: Set<number>, rule: CfnWebACL.RuleProperty)
   used.add(rule.priority);
 };
 
+/** Publish CloudWatch metrics and sampled requests for a rule or the WebACL. */
 const visibilityConfig = (metricName: string): CfnWebACL.VisibilityConfigProperty => {
   return {
     cloudWatchMetricsEnabled: true,
@@ -296,6 +298,7 @@ const countryBlockStatement = (countryCodes: readonly string[]): CfnWebACL.State
   };
 };
 
+/** Build the country block rule, or skip it when the allow list is omitted or empty. */
 const countryBlockRule = (
   countryCodes: readonly string[] | undefined,
   priority: number,
@@ -367,6 +370,7 @@ const scopeDownStatement = (
   };
 };
 
+/** Insert one managed rule group at the given priority, with overrideAction none so the group actions apply. */
 const managedRuleGroup = (
   option: ManagedRuleGroupOption,
   priority: number,
@@ -387,6 +391,7 @@ const managedRuleGroup = (
   };
 };
 
+/** Block an IP that exceeds the request limit in the WAF five-minute window. */
 const rateLimitRule = (limit: number, priority: number): CfnWebACL.RuleProperty => {
   return {
     name: RATE_LIMIT_RULE_NAME,
