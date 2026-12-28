@@ -28,7 +28,7 @@ The WebACL scope is `CLOUDFRONT` and the default action is allow. Create the con
 3. When `rateLimitPer5Min` is set, an IP that sends more than that many requests is blocked. The window is five minutes and is not configurable via props today.
 4. `additionalRules` keep the priorities you set.
 
-Default priorities are 5 for the country rule, 10 for the first managed group, then steps of 10, and 40 for the rate limit. `builtinRulePriority` changes those values. Construction throws when two rules use the same priority.
+Default priorities are 5 for the country rule, 10 for the first managed group, then steps of 10. The rate limit uses 40 when that priority is free, and otherwise the next step after the last managed group. `builtinRulePriority` changes those values. Construction throws when two rules use the same priority, and the error names both rules and the shared priority.
 
 Each built-in rule and the WebACL publish CloudWatch metrics and sampled requests. Rule names and metric names stay the same when the construct id changes.
 
@@ -169,7 +169,7 @@ app.synth();
 | `country` | `number` | No | Priority of the country rule. Default `5`. |
 | `managedStart` | `number` | No | Priority of the first managed rule group. Default `10`. |
 | `managedInterval` | `number` | No | Priority step between managed rule groups. Default `10`. |
-| `rateLimit` | `number` | No | Priority of the rate limit rule. Default `40`. |
+| `rateLimit` | `number` | No | Priority of the rate limit rule. Default `40` when that priority is free; otherwise the next step after the last managed group. |
 
 ### WebAclLoggingOption
 

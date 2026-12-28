@@ -273,9 +273,11 @@ public readonly rateLimit: number;
 ```
 
 - *Type:* number
-- *Default:* 40
+- *Default:* 40 when unused, otherwise the next priority after the last managed rule group
 
 Priority of the rate limit rule.
+
+When omitted, 40 is used if that priority is free. Otherwise the last managed group plus `managedInterval` is used.
 
 ---
 

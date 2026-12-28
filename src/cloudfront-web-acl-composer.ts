@@ -41,7 +41,6 @@ const URI_PREFIX_MATCH = Object.freeze({
   TEXT_TRANSFORMATION: 'LOWERCASE',
 } as const);
 
-const BUILTIN_PRIORITY_ERROR = 'builtinRulePriority assigns the same priority to more than one built-in rule';
 const ADDITIONAL_PRIORITY_REQUIRED_ERROR = 'additionalRules priority is required';
 const ADDITIONAL_PRIORITY_DUPLICATE_ERROR = 'additionalRules priority duplicates another rule';
 const RATE_LIMIT_ERROR = 'rateLimitPer5Min must be an integer greater than or equal to 10';
@@ -98,7 +97,8 @@ export interface BuiltinRulePriorityOption {
   readonly managedInterval?: number;
   /**
    * Priority of the rate limit rule.
-   * @default 40
+   * When omitted, 40 is used if that priority is free. Otherwise the last managed group plus `managedInterval` is used.
+   * @default 40 when unused, otherwise the next priority after the last managed rule group
    */
   readonly rateLimit?: number;
 }
@@ -191,7 +191,7 @@ interface ResolvedRulePriority {
   readonly country: number;
   readonly managedStart: number;
   readonly managedInterval: number;
-  readonly rateLimit: number;
+  readonly rateLimit: number | undefined;
 }
 
 /**
@@ -227,30 +227,49 @@ const rulePriority = (option: BuiltinRulePriorityOption | undefined): ResolvedRu
     country: option?.country ?? DEFAULT_RULE_PRIORITY.COUNTRY,
     managedStart: option?.managedStart ?? DEFAULT_RULE_PRIORITY.MANAGED_START,
     managedInterval: option?.managedInterval ?? DEFAULT_RULE_PRIORITY.MANAGED_INTERVAL,
-    rateLimit: option?.rateLimit ?? DEFAULT_RULE_PRIORITY.RATE_LIMIT,
+    rateLimit: option?.rateLimit,
   };
 };
 
-/** Record a built-in priority, rejecting a value already taken by another built-in rule. */
-const takePriority = (used: Set<number>, priority: number): void => {
-  if (used.has(priority)) {
-    throw new Error(BUILTIN_PRIORITY_ERROR);
+/**
+ * Keep 40 when that priority is free. When a country rule or managed group already uses 40, place the rate limit after the last managed group.
+ */
+const defaultRateLimitPriority = (
+  used: Map<number, string>,
+  managedPriorities: readonly number[],
+  managedInterval: number,
+  countryPriority: number,
+): number => {
+  if (!used.has(DEFAULT_RULE_PRIORITY.RATE_LIMIT)) {
+    return DEFAULT_RULE_PRIORITY.RATE_LIMIT;
   }
-  used.add(priority);
+  if (managedPriorities.length === 0) {
+    return countryPriority + managedInterval;
+  }
+  return managedPriorities[managedPriorities.length - 1] + managedInterval;
+};
+
+/** Record a built-in priority, rejecting a value already taken by another built-in rule. */
+const takePriority = (used: Map<number, string>, name: string, priority: number): void => {
+  const existing = used.get(priority);
+  if (existing !== undefined) {
+    throw new Error(`${existing} and ${name} both use priority ${priority}`);
+  }
+  used.set(priority, name);
 };
 
 /**
  * Record an additional rule priority.
  * Callers that skip the type still have to send a priority, and it must not repeat one already used.
  */
-const takeAdditionalPriority = (used: Set<number>, rule: CfnWebACL.RuleProperty): void => {
+const takeAdditionalPriority = (used: Map<number, string>, rule: CfnWebACL.RuleProperty): void => {
   if (rule.priority === undefined) {
     throw new Error(ADDITIONAL_PRIORITY_REQUIRED_ERROR);
   }
   if (used.has(rule.priority)) {
     throw new Error(ADDITIONAL_PRIORITY_DUPLICATE_ERROR);
   }
-  used.add(rule.priority);
+  used.set(rule.priority, `${rule.name}`);
 };
 
 const visibilityConfig = (metricName: string): CfnWebACL.VisibilityConfigProperty => {
@@ -389,24 +408,32 @@ const rateLimitRule = (limit: number, priority: number): CfnWebACL.RuleProperty 
  */
 const buildRules = (props: CloudFrontWebAclComposerProps): CfnWebACL.RuleProperty[] => {
   const priority = rulePriority(props.builtinRulePriority);
-  const used = new Set<number>();
+  const used = new Map<number, string>();
   const rules: CfnWebACL.RuleProperty[] = [];
+  const managedPriorities: number[] = [];
 
   const countryRule = countryBlockRule(props.allowedCountryCodes, priority.country);
   if (countryRule !== undefined) {
-    takePriority(used, countryRule.priority);
+    takePriority(used, RULE_NAME.BLOCK_OUTSIDE_ALLOWED_COUNTRIES, countryRule.priority);
     rules.push(countryRule);
   }
 
   for (const [index, option] of (props.managedRuleGroups ?? []).entries()) {
     const managedPriority = priority.managedStart + (index * priority.managedInterval);
-    takePriority(used, managedPriority);
+    takePriority(used, option.name, managedPriority);
+    managedPriorities.push(managedPriority);
     rules.push(managedRuleGroup(option, managedPriority));
   }
 
   if (props.rateLimitPer5Min !== undefined) {
-    takePriority(used, priority.rateLimit);
-    rules.push(rateLimitRule(props.rateLimitPer5Min, priority.rateLimit));
+    const rateLimitPriority = priority.rateLimit ?? defaultRateLimitPriority(
+      used,
+      managedPriorities,
+      priority.managedInterval,
+      countryRule?.priority ?? priority.country,
+    );
+    takePriority(used, RULE_NAME.RATE_LIMIT, rateLimitPriority);
+    rules.push(rateLimitRule(props.rateLimitPer5Min, rateLimitPriority));
   }
 
   for (const rule of props.additionalRules ?? []) {
