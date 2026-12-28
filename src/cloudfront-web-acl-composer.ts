@@ -19,11 +19,11 @@ const DEFAULT_MANAGED_RULE_VENDOR_NAME = 'AWS';
 /** Rate-based aggregation over the request's source IP. */
 const RATE_AGGREGATE_KEY_TYPE = 'IP';
 
-/** Stable rule names. They do not follow the construct logical id. */
-const RULE_NAME = Object.freeze({
-  BLOCK_OUTSIDE_ALLOWED_COUNTRIES: 'BlockOutsideAllowedCountries',
-  RATE_LIMIT: 'RateLimit',
-} as const);
+/** Stable country-rule name. It does not follow the construct logical id. */
+const BLOCK_OUTSIDE_ALLOWED_COUNTRIES_RULE_NAME = 'BlockOutsideAllowedCountries';
+
+/** Stable rate-limit rule name. It does not follow the construct logical id. */
+const RATE_LIMIT_RULE_NAME = 'RateLimit';
 
 /**
  * Default priorities for the file-transfer layout: country 5, managed groups 10 and 20, rate limit 40.
@@ -35,11 +35,11 @@ const DEFAULT_RULE_PRIORITY = Object.freeze({
   RATE_LIMIT: 40,
 } as const);
 
-/** Byte match applied to the URI path before comparing an excluded prefix. */
-const URI_PREFIX_MATCH = Object.freeze({
-  POSITIONAL_CONSTRAINT: 'STARTS_WITH',
-  TEXT_TRANSFORMATION: 'LOWERCASE',
-} as const);
+/** Positional constraint for an excluded URI prefix. */
+const URI_PREFIX_POSITIONAL_CONSTRAINT = 'STARTS_WITH';
+
+/** Text transformation applied to the URI path before comparing an excluded prefix. */
+const URI_PREFIX_TEXT_TRANSFORMATION = 'LOWERCASE';
 
 const BUILTIN_PRIORITY_ERROR = 'builtinRulePriority assigns the same priority to more than one built-in rule';
 const ADDITIONAL_PRIORITY_REQUIRED_ERROR = 'additionalRules priority is required';
@@ -59,11 +59,11 @@ const LOG_DELIVERY_ACTION = Object.freeze([
   'logs:PutLogEvents',
 ] as const);
 
-/** Condition keys on the log-delivery resource policy. */
-const LOG_DELIVERY_CONDITION = Object.freeze({
-  SOURCE_ACCOUNT: 'aws:SourceAccount',
-  SOURCE_ARN: 'aws:SourceArn',
-} as const);
+/** Source-account condition key on the log-delivery resource policy. */
+const LOG_DELIVERY_SOURCE_ACCOUNT = 'aws:SourceAccount';
+
+/** Source-ARN condition key on the log-delivery resource policy. */
+const LOG_DELIVERY_SOURCE_ARN = 'aws:SourceArn';
 
 /**
  * Fields removed from WAF logs unless the caller replaces the list.
@@ -307,11 +307,11 @@ const countryBlockRule = (
     return undefined;
   }
   return {
-    name: RULE_NAME.BLOCK_OUTSIDE_ALLOWED_COUNTRIES,
+    name: BLOCK_OUTSIDE_ALLOWED_COUNTRIES_RULE_NAME,
     priority,
     action: { block: {} },
     statement: countryBlockStatement(countryCodes),
-    visibilityConfig: visibilityConfig(RULE_NAME.BLOCK_OUTSIDE_ALLOWED_COUNTRIES),
+    visibilityConfig: visibilityConfig(BLOCK_OUTSIDE_ALLOWED_COUNTRIES_RULE_NAME),
   };
 };
 
@@ -323,11 +323,11 @@ const uriPrefixMatch = (prefix: string): CfnWebACL.StatementProperty => {
     byteMatchStatement: {
       searchString: prefix,
       fieldToMatch: { uriPath: {} },
-      positionalConstraint: URI_PREFIX_MATCH.POSITIONAL_CONSTRAINT,
+      positionalConstraint: URI_PREFIX_POSITIONAL_CONSTRAINT,
       textTransformations: [
         {
           priority: 0,
-          type: URI_PREFIX_MATCH.TEXT_TRANSFORMATION,
+          type: URI_PREFIX_TEXT_TRANSFORMATION,
         },
       ],
     },
@@ -389,7 +389,7 @@ const managedRuleGroup = (
 
 const rateLimitRule = (limit: number, priority: number): CfnWebACL.RuleProperty => {
   return {
-    name: RULE_NAME.RATE_LIMIT,
+    name: RATE_LIMIT_RULE_NAME,
     priority,
     action: { block: {} },
     statement: {
@@ -398,7 +398,7 @@ const rateLimitRule = (limit: number, priority: number): CfnWebACL.RuleProperty 
         aggregateKeyType: RATE_AGGREGATE_KEY_TYPE,
       },
     },
-    visibilityConfig: visibilityConfig(RULE_NAME.RATE_LIMIT),
+    visibilityConfig: visibilityConfig(RATE_LIMIT_RULE_NAME),
   };
 };
 
@@ -498,10 +498,10 @@ const deliveryStatement = (scope: Construct, logGroupArn: string): PolicyStateme
     resources: [logGroupArn],
     conditions: {
       StringEquals: {
-        [LOG_DELIVERY_CONDITION.SOURCE_ACCOUNT]: stack.account,
+        [LOG_DELIVERY_SOURCE_ACCOUNT]: stack.account,
       },
       ArnLike: {
-        [LOG_DELIVERY_CONDITION.SOURCE_ARN]: stack.formatArn({
+        [LOG_DELIVERY_SOURCE_ARN]: stack.formatArn({
           service: 'logs',
           resource: '*',
         }),
