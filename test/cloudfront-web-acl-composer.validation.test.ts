@@ -54,7 +54,7 @@ describe('rule priority', () => {
       allowedCountryCodes: ['JP'],
       rateLimitPer5Min: 100,
       builtinRulePriority: { rateLimit: 5 },
-    })).toThrow('BlockOutsideAllowedCountries and RateLimit both use priority 5');
+    })).toThrow('builtinRulePriority assigns the same priority to more than one built-in rule');
   });
 
   test('rejects an additional rule that shares a priority', () => {
